@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tavi Orlund — Contour</title>
+<script type="importmap">{"imports":{"three":"__THREE__"}}</script>
+<style>
+:root{
+  --paper:#ece8df; --ink:#141312; --accent:#ff4d1f; --muted:#6d6a63;
+  --sans:"Helvetica Neue",Helvetica,Arial,"Segoe UI",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--paper)}
+body{color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body.loading{overflow:hidden}
+@media (pointer:fine){body,a,button{cursor:none}}
+::selection{background:var(--accent);color:var(--paper)}
+#gl{position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:0}
+main{position:relative;z-index:2}
+a{color:inherit;text-decoration:none}
+
+/* loader */
+#loader{position:fixed;inset:0;z-index:50;background:var(--ink);color:var(--paper);display:flex;flex-direction:column;justify-content:space-between;padding:4vw;transition:transform 1.2s var(--ease)}
+#loader.done{transform:translateY(-101%)}
+#loader .row{display:flex;justify-content:space-between;font:12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;opacity:.7}
+#loader .count{font-size:clamp(90px,22vw,320px);font-weight:700;letter-spacing:-.06em;line-height:.8;font-variant-numeric:tabular-nums}
+#loader .bar{height:2px;background:rgba(236,232,223,.15);margin-top:2vw;position:relative;overflow:hidden}
+#loader .bar i{position:absolute;inset:0;background:var(--accent);transform-origin:left;transform:scaleX(0)}
+
+/* nav */
+nav{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;justify-content:space-between;align-items:center;padding:22px 4vw;font:12px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;mix-blend-mode:difference;color:#fff}
+nav .logo{font:700 15px/1 var(--sans);letter-spacing:-.02em;text-transform:none;display:flex;gap:8px;align-items:center}
+nav .logo b{width:10px;height:10px;border-radius:50%;background:var(--accent);display:inline-block}
+nav ul{list-style:none;display:flex;gap:28px}
+nav a{position:relative;display:inline-block;overflow:hidden}
+nav a span{display:block;transition:transform .5s var(--ease)}
+nav a span:after{content:attr(data-t);position:absolute;left:0;top:100%}
+nav a:hover span{transform:translateY(-100%)}
+#progress{position:fixed;right:4vw;top:50%;z-index:20;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px;mix-blend-mode:difference}
+#progress i{width:6px;height:6px;border:1px solid #fff;border-radius:50%;transition:background .4s,transform .4s var(--ease)}
+#progress i.on{background:#fff;transform:scale(1.5)}
+
+section{min-height:100vh;position:relative;padding:0 6vw}
+.label{font:11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);display:flex;gap:10px;align-items:center}
+.label:before{content:"";width:22px;height:1px;background:currentColor}
+
+/* hero */
+#hero{display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:7vh;height:100vh}
+#hero h1{font-size:clamp(56px,12.4vw,210px);font-weight:700;letter-spacing:-.065em;line-height:.82;margin:18px 0 0 -.04em}
+#hero .meta{display:flex;justify-content:space-between;align-items:flex-end;gap:30px;margin-top:28px}
+#hero p{max-width:340px;font-size:15px;line-height:1.45;color:#2b2926}
+.scrollcue{font:11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;display:flex;gap:12px;align-items:center}
+.scrollcue i{width:1px;height:46px;background:var(--ink);position:relative;overflow:hidden;display:block}
+.scrollcue i:after{content:"";position:absolute;left:0;top:-50%;width:1px;height:50%;background:var(--accent);animation:cue 1.8s var(--ease) infinite}
+@keyframes cue{to{top:100%}}
+
+/* split text */
+.split .w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.06em;margin-bottom:-.06em}
+.split .c{display:inline-block;transform:translateY(105%) rotate(6deg);transform-origin:left bottom;transition:transform 1.1s var(--ease);transition-delay:calc(var(--i) * 28ms)}
+.split.in .c{transform:none}
+.fade{opacity:0;transform:translateY(30px);transition:opacity 1s var(--ease),transform 1.2s var(--ease);transition-delay:var(--d,0s)}
+.fade.in{opacity:1;transform:none}
+
+/* about */
+#about{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6vw;padding-top:10vh;padding-bottom:10vh}
+#about h2{font-size:clamp(40px,5.6vw,92px);letter-spacing:-.05em;line-height:.92;font-weight:700;margin-top:20px}
+#about h2 em{font-style:normal;color:var(--accent)}
+.panel{background:rgba(236,232,223,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(20,19,18,.12);padding:34px;border-radius:4px}
+.panel p{font-size:17px;line-height:1.5;margin-bottom:26px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid rgba(20,19,18,.15)}
+.stats div{padding-top:18px}
+.stats b{display:block;font-size:42px;letter-spacing:-.05em;font-weight:700}
+.stats span{font:11px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.skills{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+.skills span{font:11px/1 var(--mono);text-transform:uppercase;letter-spacing:.08em;padding:9px 12px;border:1px solid rgba(20,19,18,.2);border-radius:40px;transition:background .4s var(--ease),color .4s}
+.skills span:hover{background:var(--ink);color:var(--paper)}
+
+/* work */
+#work{padding-top:16vh;padding-bottom:12vh}
+#work .head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:5vh}
+#work h2{font-size:clamp(48px,8vw,140px);letter-spacing:-.06em;line-height:.85;font-weight:700;margin-top:16px}
+#work .head p{font:12px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.08em;max-width:260px;color:var(--muted);text-align:right}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;perspective:1200px}
+.card{position:relative;display:block;transform-style:preserve-3d;transition:transform .7s var(--ease);will-change:transform}
+.card:nth-child(3n+2){margin-top:8vh}
+.card:nth-child(3n+3){margin-top:16vh}
+.card .img{position:relative;aspect-ratio:4/5;overflow:hidden;border-radius:4px;background:var(--ink);clip-path:inset(0 0 0 0 round 4px);transition:clip-path .9s var(--ease)}
+.card canvas{width:100%;height:100%;display:block;transform:scale(1.08);transition:transform 1.2s var(--ease),filter .8s}
+.card:hover canvas{transform:scale(1.18) rotate(-1.5deg)}
+.card:hover .img{clip-path:inset(3% 3% 3% 3% round 10px)}
+.card .shine{position:absolute;inset:0;background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.35),transparent 45%);opacity:0;transition:opacity .5s;mix-blend-mode:overlay;pointer-events:none}
+.card:hover .shine{opacity:1}
+.card .num{position:absolute;top:14px;left:14px;font:11px/1 var(--mono);color:var(--paper);letter-spacing:.1em;transform:translateZ(40px)}
+.card .info{display:flex;justify-content:space-between;align-items:baseline;padding:14px 2px 0;transform:translateZ(20px)}
+.card h3{font-size:22px;letter-spacing:-.03em;font-weight:700;position:relative}
+.card h3:after{content:"";position:absolute;left:0;bottom:-3px;height:2px;width:100%;background:var(--accent);transform:scaleX(0);transform-origin:right;transition:transform .6s var(--ease)}
+.card:hover h3:after{transform:scaleX(1);transform-origin:left}
+.card .tag{font:11px/1 var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.card.fade{transform:translateY(60px)}
+.card.fade.in{transform:none}
+
+/* contact */
+#contact{display:flex;flex-direction:column;justify-content:center;min-height:100vh;padding-top:10vh;padding-bottom:4vh;overflow:hidden}
+.marquee{white-space:nowrap;font-size:clamp(70px,13vw,230px);font-weight:700;letter-spacing:-.06em;line-height:1;margin:5vh -6vw;display:flex}
+.marquee .track{display:flex;flex-shrink:0;will-change:transform}
+.marquee span{padding-right:.4em;display:inline-flex;align-items:center;gap:.4em}
+.marquee span i{width:.5em;height:.5em;border-radius:50%;background:var(--accent);display:inline-block}
+.marquee .o{color:transparent;-webkit-text-stroke:1.5px var(--ink)}
+.cta{display:flex;justify-content:space-between;align-items:center;gap:30px;flex-wrap:wrap}
+.btn{position:relative;display:inline-flex;align-items:center;gap:14px;font-size:clamp(20px,2.4vw,34px);font-weight:700;letter-spacing:-.03em;padding:22px 34px;border-radius:80px;background:var(--ink);color:var(--paper);overflow:hidden;transition:transform .5s var(--ease)}
+.btn:before{content:"";position:absolute;inset:0;background:var(--accent);border-radius:inherit;transform:translateY(101%);transition:transform .6s var(--ease)}
+.btn:hover:before{transform:none}
+.btn *{position:relative}
+.btn svg{transition:transform .6s var(--ease)}
+.btn:hover svg{transform:rotate(-45deg)}
+.links{display:flex;gap:26px;font:12px/1 var(--mono);text-transform:uppercase;letter-spacing:.1em}
+.links a{position:relative}
+.links a:after{content:"";position:absolute;left:0;right:0;bottom:-5px;height:1px;background:currentColor;transform:scaleX(0);transform-origin:right;transition:transform .5s var(--ease)}
+.links a:hover:after{transform:scaleX(1);transform-origin:left}
+footer{display:flex;justify-content:space-between;font:11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-top:10vh;padding-top:20px;border-top:1px solid rgba(20,19,18,.15)}
+
+/* cursor */
+#cur,#ring{position:fixed;left:0;top:0;z-index:60;pointer-events:none;border-radius:50%}
+#cur{width:8px;height:8px;margin:-4px 0 0 -4px;background:var(--accent)}
+#ring{width:44px;height:44px;margin:-22px 0 0 -22px;border:1px solid var(--ink);display:flex;align-items:center;justify-content:center;font:10px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--paper);transition:width .5s var(--ease),height .5s var(--ease),margin .5s var(--ease),background .4s,border-color .4s}
+#ring span{opacity:0;transition:opacity .3s}
+#ring.big{width:96px;height:96px;margin:-48px 0 0 -48px;background:var(--ink);border-color:var(--ink)}
+#ring.big span{opacity:1}
+#ring.link{width:64px;height:64px;margin:-32px 0 0 -32px;border-color:var(--accent)}
+@media (pointer:coarse){#cur,#ring{display:none}}
+
+/* responsive */
+@media (max-width:900px){
+  nav ul{gap:16px}
+  #about{grid-template-columns:1fr}
+  .grid{grid-template-columns:1fr 1fr}
+  .card:nth-child(n){margin-top:0}
+  .card:nth-child(2n){margin-top:6vh}
+  #work .head{flex-direction:column;align-items:flex-start;gap:16px}
+  #work .head p{text-align:left}
+  #progress{display:none}
+}
+@media (max-width:560px){
+  nav ul li:nth-child(n+3){display:none}
+  .grid{grid-template-columns:1fr}
+  .card:nth-child(n){margin-top:0}
+  #hero .meta{flex-direction:column;align-items:flex-start}
+  .panel{padding:22px}
+  .stats b{font-size:30px}
+  footer{flex-direction:column;gap:10px}
+}
+@media (prefers-reduced-motion:reduce){
+  .split .c{transform:none;opacity:0;transition:opacity .8s ease}
+  .split.in .c{opacity:1}
+  .fade,.card.fade{transform:none}
+  .scrollcue i:after{animation:none}
+}
+</style>
+</head>
+<body class="loading">
+<canvas id="gl"></canvas>
+
+<div id="loader">
+  <div class="row"><span>Contour — field notes</span><span>Est. 2019</span></div>
+  <div>
+    <div class="count" id="count">000</div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="row" style="margin-top:14px"><span>Surveying terrain</span><span id="lstat">elev. 0 m</span></div>
+  </div>
+</div>
+
+<div id="cur"></div><div id="ring"><span>View</span></div>
+
+<nav>
+  <a href="#hero" class="logo"><b></b>Tavi Orlund</a>
+  <ul>
+    <li><a href="#about"><span data-t="About">About</span></a></li>
+    <li><a href="#work"><span data-t="Work">Work</span></a></li>
+    <li><a href="#contact"><span data-t="Contact">Contact</span></a></li>
+  </ul>
+</nav>
+<div id="progress"><i class="on"></i><i></i><i></i><i></i></div>
+
+<main>
+  <section id="hero">
+    <div class="label fade" style="--d:.2s">Interactive designer &amp; creative developer</div>
+    <h1 class="split">Tavi<br>Orlund</h1>
+    <div class="meta">
+      <p class="fade" style="--d:.5s">I map ideas into living terrain — landing pages, WebGL worlds and motion systems that feel like weather.</p>
+      <div class="scrollcue fade" style="--d:.7s"><i></i>Scroll to survey</div>
+    </div>
+  </section>
+
+  <section id="about">
+    <div>
+      <div class="label fade">01 — About</div>
+      <h2 class="split">Every page is a <em>landscape</em> to cross.</h2>
+    </div>
+    <div class="panel fade" style="--d:.15s">
+      <p>Placeholder bio: an independent studio of one, working between interaction design and graphics programming. I sketch in shaders, prototype in the browser and obsess over the last 10% of easing curves.</p>
+      <div class="stats">
+        <div><b data-n="64">0</b><span>Launches</span></div>
+        <div><b data-n="12">0</b><span>Awards</span></div>
+        <div><b data-n="7">0</b><span>Years</span></div>
+      </div>
+      <div class="skills"><span>WebGL</span><span>GLSL</span><span>Three.js</span><span>Motion</span><span>Art direction</span><span>Prototyping</span></div>
+    </div>
+  </section>
+
+  <section id="work">
+    <div class="head">
+      <div><div class="label fade">02 — Selected work</div><h2 class="split">Field<br>studies</h2></div>
+      <p class="fade">Six fictional projects. Hover to inspect, every thumbnail is generated on the fly.</p>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section id="contact">
+    <div class="label fade">03 — Contact</div>
+    <div class="marquee" id="marquee"><div class="track"><span>Let's build <i></i></span><span class="o">new terrain <i></i></span></div><div class="track"><span>Let's build <i></i></span><span class="o">new terrain <i></i></span></div></div>
+    <div class="cta">
+      <a class="btn fade" href="#contact" data-link><span>hello@orlund.example</span><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <div class="links fade" style="--d:.1s"><a href="#contact" data-link>Read.cv</a><a href="#contact" data-link>Instagram</a><a href="#contact" data-link>GitHub</a></div>
+    </div>
+    <footer><span>© 2026 Tavi Orlund — demo portfolio</span><span id="clock">--:--</span><span>Made with shaders, no images</span></footer>
+  </section>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isTouch = matchMedia('(pointer: coarse)').matches;
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const easeOut=t=>1-Math.pow(1-t,4);
+const easeInOut=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+
+/* ---------- text splitting ---------- */
+document.querySelectorAll('.split').forEach(el=>{
+  let i=0;
+  const walk=node=>{
+    [...node.childNodes].forEach(n=>{
+      if(n.nodeType===3){
+        const frag=document.createDocumentFragment();
+        n.textContent.split(/(\s+)/).forEach(word=>{
+          if(!word) return;
+          if(/^\s+$/.test(word)){frag.appendChild(document.createTextNode(' '));return;}
+          const w=document.createElement('span');w.className='w';
+          [...word].forEach(ch=>{const c=document.createElement('span');c.className='c';c.style.setProperty('--i',i++);c.textContent=ch;w.appendChild(c);});
+          frag.appendChild(w);
+        });
+        n.replaceWith(frag);
+      } else if(n.nodeType===1 && n.tagName!=='BR') walk(n);
+    });
+  };
+  walk(el);
+});
+
+/* ---------- procedural work thumbnails ---------- */
+const projects=[
+  ['Halcyon Drift','WebGL / 2026',['#ff4d1f','#1d1b19','#f2c9a0']],
+  ['Low Tide Atlas','Data viz / 2025',['#2f5bff','#0e1220','#a8c4ff']],
+  ['Saltglass','E-commerce / 2025',['#e8e2d4','#3a3631','#ff8a5c']],
+  ['Meridian OS','Product site / 2024',['#c6ff3d','#141414','#5b6b2a']],
+  ['Ninefold','Brand motion / 2024',['#ff2e88','#1a0f1a','#ffc2dd']],
+  ['Quiet Engines','Installation / 2023',['#f5f1e8','#141312','#ff4d1f']],
+];
+function thumb(cv,seed,[a,b,c]){
+  const W=cv.width=480,H=cv.height=600,x=cv.getContext('2d');
+  let s=seed*9301+49297;const rnd=()=>(s=(s*9301+49297)%233280)/233280;
+  x.fillStyle=b;x.fillRect(0,0,W,H);
+  const g=x.createRadialGradient(W*rnd(),H*rnd(),10,W/2,H/2,W);
+  g.addColorStop(0,a);g.addColorStop(1,'transparent');x.globalAlpha=.85;x.fillStyle=g;x.fillRect(0,0,W,H);x.globalAlpha=1;
+  const mode=seed%3;
+  x.strokeStyle=c;x.lineWidth=1.2;
+  const cx=W*(.3+.4*rnd()),cy=H*(.3+.4*rnd());
+  for(let k=0;k<26;k++){
+    x.beginPath();
+    for(let t=0;t<=6.3;t+=.05){
+      const r=(14+k*13)*(1+.18*Math.sin(t*3+k*.4+seed)+.08*Math.sin(t*7+seed*2));
+      const px=cx+Math.cos(t)*r*(mode===1?1.6:1), py=cy+Math.sin(t)*r*(mode===2?.6:1);
+      t?x.lineTo(px,py):x.moveTo(px,py);
+    }
+    x.globalAlpha=k%5===0?.95:.35;x.stroke();
+  }
+  x.globalAlpha=1;
+  x.fillStyle=a;x.beginPath();x.arc(cx,cy,10+rnd()*20,0,7);x.fill();
+  // grain
+  const id=x.getImageData(0,0,W,H),d=id.data;
+  for(let i=0;i<d.length;i+=4){const n=(Math.random()-.5)*26;d[i]+=n;d[i+1]+=n;d[i+2]+=n;}
+  x.putImageData(id,0,0);
+}
+const grid=document.getElementById('grid');
+projects.forEach((p,i)=>{
+  const a=document.createElement('a');a.className='card fade';a.href='#work';a.style.setProperty('--d',(i%3)*.12+'s');a.dataset.view='';
+  a.innerHTML=`<div class="img"><canvas></canvas><div class="shine"></div><span class="num">0${i+1}</span></div><div class="info"><h3>${p[0]}</h3><span class="tag">${p[1]}</span></div>`;
+  thumb(a.querySelector('canvas'),i+3,p[2]);
+  grid.appendChild(a);
+});
+
+/* ---------- three.js ---------- */
+const canvas=document.getElementById('gl');
+let renderer;
+try{ renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'}); }
+catch(e){ console.warn('WebGL unavailable'); }
+
+const PAPER=new THREE.Color('#ece8df'),INK=new THREE.Color('#141312'),ACCENT=new THREE.Color('#ff4d1f');
+const NOISE=`
+vec3 mod289(vec3 x){return x-floor(x*(1./289.))*289.;}
+vec4 mod289(vec4 x){return x-floor(x*(1./289.))*289.;}
+vec4 permute(vec4 x){return mod289(((x*34.)+1.)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-.85373472095314*r;}
+float snoise(vec3 v){
+  const vec2 C=vec2(1./6.,1./3.);const vec4 D=vec4(0.,.5,1.,2.);
+  vec3 i=floor(v+dot(v,C.yyy));vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz);vec3 l=1.-g;vec3 i1=min(g.xyz,l.zxy);vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx;vec3 x2=x0-i2+C.yyy;vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(i.z+vec4(0.,i1.z,i2.z,1.))+i.y+vec4(0.,i1.y,i2.y,1.))+i.x+vec4(0.,i1.x,i2.x,1.));
+  float n_=.142857142857;vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.*floor(p*ns.z*ns.z);vec4 x_=floor(j*ns.z);vec4 y_=floor(j-7.*x_);
+  vec4 x=x_*ns.x+ns.yyyy;vec4 y=y_*ns.x+ns.yyyy;vec4 h=1.-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy);vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.+1.;vec4 s1=floor(b1)*2.+1.;vec4 sh=-step(h,vec4(0.));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x);vec3 p1=vec3(a0.zw,h.y);vec3 p2=vec3(a1.xy,h.z);vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+  vec4 m=max(.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.);m=m*m;
+  return 42.*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}`;
+
+let api=null;
+if(renderer){
+  const DPR=Math.min(window.devicePixelRatio||1,2);
+  renderer.setPixelRatio(DPR);
+  renderer.setClearColor(PAPER,1);
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,.1,400);
+
+  const U={
+    uTime:{value:0},uTravel:{value:0},uAmp:{value:reduced?3.2:5.2},uFreq:{value:.045},
+    uPointer:{value:new THREE.Vector3(0,0,-999)},uPointerStr:{value:0},uIntro:{value:0},
+    uPaper:{value:PAPER},uInk:{value:INK},uAccent:{value:ACCENT},uFold:{value:0},uHover:{value:0}
+  };
+
+  /* terrain */
+  const tGeo=new THREE.PlaneGeometry(260,260,isTouch?220:340,isTouch?220:340);
+  tGeo.rotateX(-Math.PI/2);
+  const terrain=new THREE.Mesh(tGeo,new THREE.ShaderMaterial({
+    uniforms:U,
+    vertexShader:NOISE+`
+      uniform float uTime,uTravel,uAmp,uFreq,uPointerStr,uIntro,uFold;
+      uniform vec3 uPointer;
+      varying float vH; varying vec3 vW; varying float vD; varying vec2 vMap;
+      float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*snoise(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;}return s;}
+      void main(){
+        vec3 p=position;
+        vec2 m=p.xz+vec2(0.,-uTravel);
+        vMap=m;
+        float h=fbm(vec3(m*uFreq,uTime*.015));
+        h=h*h*sign(h)*1.4+h*.6;
+        float ridge=1.-abs(snoise(vec3(m*uFreq*.5,7.)));
+        h+=ridge*ridge*.6;
+        float valley=mix(.25,1.,smoothstep(2.,22.,abs(p.x+sin(m.y*.04)*6.)));
+        h*=uAmp*valley*mix(.0,1.,smoothstep(0.,1.,uIntro));
+        float d=distance(p.xz,uPointer.xz);
+        h+=uPointerStr*(exp(-d*d/20.)*2.2-exp(-d*d/90.)*.6)*(1.+.25*sin(d*1.2-uTime*3.));
+        h+=uFold*sin(p.x*.08+uTime*.4)*1.5;
+        p.y+=h; vH=h;
+        vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;
+        vec4 mv=viewMatrix*w;vD=-mv.z;
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      uniform vec3 uPaper,uInk,uAccent,uPointer;uniform float uTime,uPointerStr,uIntro,uHover;
+      varying float vH; varying vec3 vW; varying float vD; varying vec2 vMap;
+      float contour(float x,float w){float f=abs(fract(x-.5)-.5)/fwidth(x);return 1.-smoothstep(w-.5,w+.5,f);}
+      void main(){
+        vec3 n=normalize(cross(dFdx(vW),dFdy(vW)));
+        float shade=clamp(dot(n,normalize(vec3(-.5,.8,.3))),0.,1.);
+        vec3 col=mix(uPaper*.86,uPaper*1.03,shade);
+        col=mix(col,uPaper*.93,smoothstep(2.,-3.,vH)*.6);
+        float k=1.8;
+        float minor=contour(vH*k,.6);
+        float major=contour(vH*k/5.,1.1);
+        float fadeLines=1.-smoothstep(30.,140.,vD);
+        col=mix(col,uInk,minor*.5*fadeLines);
+        vec3 lineCol=mix(uInk,uAccent,.85+.15*uHover);
+        col=mix(col,lineCol,major*.85*(1.-smoothstep(50.,160.,vD)));
+        // survey grid crosses
+        vec2 gp=abs(fract(vMap/8.+.5)-.5)*8.;
+        float plus=step(min(gp.x,gp.y),.05+vD*.002)*step(max(gp.x,gp.y),.45);
+        col=mix(col,uInk,plus*.4*fadeLines*smoothstep(6.,16.,vD));
+        // pointer halo
+        float pd=distance(vW.xz,uPointer.xz);
+        float ring=1.-smoothstep(0.,.12+vD*.004,abs(pd-mod(uTime*4.,14.)));
+        col=mix(col,uAccent,ring*uPointerStr*.5*smoothstep(14.,4.,pd));
+        // fog to paper
+        float fog=smoothstep(40.,175.,vD);
+        col=mix(col,uPaper,fog);
+        gl_FragColor=vec4(col,1.);
+      }`
+  }));
+  scene.add(terrain);
+
+  /* orb */
+  const orbGroup=new THREE.Group();scene.add(orbGroup);
+  const orbU={...U,uMorph:{value:0}};
+  const orb=new THREE.Mesh(new THREE.IcosahedronGeometry(1.5,isTouch?40:64),new THREE.ShaderMaterial({
+    uniforms:orbU,
+    vertexShader:NOISE+`
+      uniform float uTime,uMorph,uIntro,uHover;varying vec3 vN;varying vec3 vW;varying float vDisp;
+      void main(){
+        vec3 p=position;vec3 nrm=normalize(p);
+        float t=uTime*.35;
+        float d=snoise(nrm*1.1+vec3(t))*.5+snoise(nrm*2.4-vec3(t*1.3))*.15;
+        float bands=sin(nrm.y*12.+uTime*1.5+d*6.)*.05*uMorph;
+        float disp=(d*(.2+uMorph*.18)+bands+uHover*.1*snoise(nrm*4.+t*4.));
+        p=nrm*(1.5+disp)*mix(.001,1.,uIntro);
+        vDisp=disp;
+        vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz;
+        gl_Position=projectionMatrix*viewMatrix*w;
+      }`,
+    fragmentShader:`
+      uniform vec3 uPaper,uInk,uAccent;uniform float uTime,uHover;varying vec3 vW;varying float vDisp;
+      void main(){
+        vec3 n=normalize(cross(dFdx(vW),dFdy(vW)));
+        vec3 v=normalize(cameraPosition-vW);
+        vec3 r=reflect(-v,n);
+        float sky=r.y*.5+.5;
+        vec3 env=mix(uInk*.6,uPaper*1.08,smoothstep(.35,.75,sky));
+        env=mix(env,uAccent,smoothstep(.06,0.,abs(sky-.52))*.9);
+        env+=uPaper*pow(max(dot(r,normalize(vec3(.6,.8,.4))),0.),40.)*1.4;
+        float fr=pow(1.-max(dot(n,v),0.),3.);
+        vec3 base=mix(uInk*.9,env,.85);
+        vec3 col=mix(base,uAccent*1.1,fr*(.75+uHover*.25));
+        float stripes=smoothstep(.45,.5,abs(fract(vDisp*9.-uTime*.2)-.5))*.12;
+        col+=stripes*uAccent;
+        gl_FragColor=vec4(col,1.);
+      }`
+  }));
+  orbGroup.add(orb);
+  // orbit rings
+  const ringMat=new THREE.ShaderMaterial({
+    uniforms:{...U},transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform vec3 uInk,uAccent;uniform float uTime,uIntro;varying vec2 vUv;
+      void main(){float a=fract(vUv.x-uTime*.08);float dash=step(.5,fract(vUv.x*90.));
+      float head=smoothstep(.0,.6,a);vec3 c=mix(uInk,uAccent,smoothstep(.85,1.,a));
+      gl_FragColor=vec4(c,(.25+.75*head)*mix(1.,dash,.5)*uIntro);}`
+  });
+  const rings=[];
+  [[2.6,.008,.3,.2],[3.3,.006,-.5,.9],[4.2,.005,1.2,-.4]].forEach(([R,t,rx,rz])=>{
+    const m=new THREE.Mesh(new THREE.TorusGeometry(R,t,6,240),ringMat);
+    m.rotation.set(rx+Math.PI/2,0,rz);orbGroup.add(m);rings.push(m);
+  });
+
+  /* dust particles */
+  const PN=isTouch?900:2200;
+  const pPos=new Float32Array(PN*3),pSeed=new Float32Array(PN);
+  for(let i=0;i<PN;i++){pPos[i*3]=(Math.random()-.5)*120;pPos[i*3+1]=Math.random()*28+.5;pPos[i*3+2]=(Math.random()-.5)*120-20;pSeed[i]=Math.random();}
+  const pGeo=new THREE.BufferGeometry();
+  pGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3));
+  pGeo.setAttribute('seed',new THREE.BufferAttribute(pSeed,1));
+  const dust=new THREE.Points(pGeo,new THREE.ShaderMaterial({
+    uniforms:{...U,uDPR:{value:DPR}},transparent:true,depthWrite:false,
+    vertexShader:`uniform float uTime,uTravel,uDPR,uIntro;attribute float seed;varying float vS;varying float vA;
+      void main(){vec3 p=position;
+        p.z=mod(p.z+uTravel*.6+60.,120.)-80.;
+        p.y+=sin(uTime*.3+seed*20.)*.8; p.x+=cos(uTime*.2+seed*13.)*.8;
+        vec4 mv=modelViewMatrix*vec4(p,1.);vS=seed;
+        vA=smoothstep(110.,20.,-mv.z)*uIntro;
+        gl_PointSize=(1.+seed*2.6)*uDPR*(28./-mv.z);
+        gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:`uniform vec3 uInk,uAccent;varying float vS;varying float vA;
+      void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;
+        vec3 c=vS>.93?uAccent:uInk;gl_FragColor=vec4(c,(1.-smoothstep(.3,.5,d))*vA*.7);}`
+  }));
+  scene.add(dust);
+
+  /* monolith markers on work section */
+  const markers=new THREE.Group();scene.add(markers);
+  const mkMat=new THREE.ShaderMaterial({uniforms:U,
+    vertexShader:`varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform vec3 uInk,uAccent;uniform float uTime;varying vec3 vP;
+      void main(){float s=step(.5,fract(vP.y*1.5-uTime*.5));gl_FragColor=vec4(mix(uInk,uAccent,s*.9),1.);}`});
+  for(let i=0;i<7;i++){
+    const h=3+Math.random()*7;
+    const m=new THREE.Mesh(new THREE.BoxGeometry(.18,h,.18),mkMat);
+    m.position.set(-24+i*7+Math.random()*3,h/2+1,-26-Math.random()*16);m.userData.h=h;markers.add(m);
+  }
+
+  /* post processing */
+  const rt=new THREE.WebGLRenderTarget(2,2,{samples:isTouch?0:4});
+  const post=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
+    uniforms:{tScene:{value:rt.texture},uRes:{value:new THREE.Vector2()},uTime:U.uTime,uVel:{value:0},uIntro:U.uIntro,uPaper:U.uPaper,uInk:U.uInk,uMouse:{value:new THREE.Vector2(.5,.5)},uReduced:{value:reduced?1:0}},
+    vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`uniform sampler2D tScene;uniform vec2 uRes,uMouse;uniform float uTime,uVel,uIntro,uReduced;uniform vec3 uPaper,uInk;varying vec2 vUv;
+      float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+      void main(){
+        vec2 uv=vUv;vec2 c=uv-.5;
+        float asp=uRes.x/uRes.y;
+        // scroll-velocity lens warp
+        float r2=dot(c,c);
+        uv+=c*r2*uVel*.6*(1.-uReduced);
+        vec2 dir=c*(.0025+abs(uVel)*.02)*(1.-uReduced);
+        vec3 col;
+        col.r=texture2D(tScene,uv+dir).r;
+        col.g=texture2D(tScene,uv).g;
+        col.b=texture2D(tScene,uv-dir).b;
+        // vignette
+        col*=mix(1.,.86,smoothstep(.2,.9,length(c*vec2(asp,1.))*.9));
+        // grain
+        float g=hash(vUv*uRes+fract(uTime*7.)*100.)-.5;
+        col+=g*.055;
+        // intro iris reveal from centre with contour rings
+        float d=length(c*vec2(asp,1.));
+        float R=uIntro*1.4;
+        float edge=smoothstep(R,R-.02,d);
+        float rings=step(.5,fract(d*40.-uTime*.6))*smoothstep(R+.15,R,d)*(1.-edge);
+        col=mix(uInk,col,edge);
+        col=mix(col,uPaper*.4,rings*.35);
+        gl_FragColor=vec4(col,1.);
+      }`,
+    depthTest:false,depthWrite:false
+  }));
+  const postScene=new THREE.Scene();postScene.add(post);
+  const postCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+
+  /* camera path keyframes: pos, target, orb pos, orb scale */
+  const K=[
+    {p:[0,3.4,12.5],t:[0,3.1,0],o:[1.8,3.6,0],s:1.25,fold:0,morph:.2},
+    {p:[-7,24,10],t:[2,0,-8],o:[7,6,-4],s:1.6,fold:.4,morph:1},
+    {p:[16,8,-6],t:[-4,2.5,-26],o:[-12,7,-30],s:1.4,fold:.15,morph:.5},
+    {p:[0,2.6,10],t:[0,3.6,-4],o:[3.5,6.2,-8],s:1.5,fold:0,morph:1.2},
+  ];
+  const tmpA=new THREE.Vector3(),tmpB=new THREE.Vector3();
+  function sample(prog,key,out){
+    const n=K.length-1,f=clamp(prog,0,1)*n,i=Math.min(Math.floor(f),n-1);
+    const t=easeInOut(f-i);
+    const P=j=>K[clamp(j,0,n)][key];
+    // catmull-rom on eased t
+    const p0=P(i-1),p1=P(i),p2=P(i+1),p3=P(i+2);
+    for(let c=0;c<3;c++){
+      const a=p0[c],b=p1[c],cc=p2[c],d=p3[c];
+      out.setComponent(c,.5*((2*b)+(-a+cc)*t+(2*a-5*b+4*cc-d)*t*t+(-a+3*b-3*cc+d)*t*t*t));
+    }
+    return out;
+  }
+  function sampleS(prog,key){const n=K.length-1,f=clamp(prog,0,1)*n,i=Math.min(Math.floor(f),n-1);return lerp(K[i][key],K[i+1][key],easeInOut(f-i));}
+
+  function resize(){
+    const w=innerWidth,h=innerHeight;
+    renderer.setSize(w,h,false);
+    camera.aspect=w/h;camera.fov=w<h?62:42;camera.updateProjectionMatrix();
+    rt.setSize(Math.floor(w*DPR),Math.floor(h*DPR));
+    post.material.uniforms.uRes.value.set(w*DPR,h*DPR);
+  }
+  resize();addEventListener('resize',resize);
+
+  api={renderer,scene,camera,U,orbU,orbGroup,rings,markers,post,postScene,postCam,rt,sample,sampleS,tmpA,tmpB,terrain,orb};
+}
+
+/* ---------- input ---------- */
+const mouse={x:innerWidth/2,y:innerHeight/2,nx:0,ny:0,sx:0,sy:0,moved:0};
+addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;mouse.nx=e.clientX/innerWidth*2-1;mouse.ny=-(e.clientY/innerHeight)*2+1;mouse.moved=1;});
+const cur=document.getElementById('cur'),ring=document.getElementById('ring');
+let rx=mouse.x,ry=mouse.y;
+document.addEventListener('pointerover',e=>{
+  const v=e.target.closest('[data-view]'),l=e.target.closest('a,[data-link],button,.skills span');
+  ring.classList.toggle('big',!!v);ring.classList.toggle('link',!v&&!!l);
+  if(api) hoverTarget=v?1:0;
+});
+let hoverTarget=0;
+
+/* card tilt */
+document.querySelectorAll('.card').forEach(card=>{
+  card.addEventListener('pointermove',e=>{
+    if(reduced) return;
+    const r=card.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+    card.style.transform=`rotateY(${(x-.5)*14}deg) rotateX(${(.5-y)*12}deg) translateZ(10px)`;
+    card.style.setProperty('--mx',x*100+'%');card.style.setProperty('--my',y*100+'%');
+  });
+  card.addEventListener('pointerleave',()=>{card.style.transform='';});
+});
+/* magnetic button */
+const btn=document.querySelector('.btn');
+btn.addEventListener('pointermove',e=>{if(reduced)return;const r=btn.getBoundingClientRect();btn.style.transform=`translate(${(e.clientX-r.left-r.width/2)*.25}px,${(e.clientY-r.top-r.height/2)*.35}px)`;});
+btn.addEventListener('pointerleave',()=>btn.style.transform='');
+
+/* reveal on scroll */
+const io=new IntersectionObserver(es=>es.forEach(en=>{
+  if(en.isIntersecting){en.target.classList.add('in');
+    en.target.querySelectorAll('[data-n]').forEach(countUp);
+    io.unobserve(en.target);}
+}),{threshold:.18});
+function countUp(el){const n=+el.dataset.n,t0=performance.now();const f=t=>{const k=clamp((t-t0)/1600,0,1);el.textContent=Math.round(easeOut(k)*n);if(k<1)requestAnimationFrame(f);};requestAnimationFrame(f);}
+
+/* sections progress */
+const sections=[...document.querySelectorAll('section')];
+const dots=[...document.querySelectorAll('#progress i')];
+const marqueeTracks=[...document.querySelectorAll('.marquee .track')];
+let mq=0;
+
+/* clock */
+const clock=document.getElementById('clock');
+setInterval(()=>{const d=new Date();clock.textContent='Local '+d.toTimeString().slice(0,5);},1000);
+
+/* ---------- loader ---------- */
+const countEl=document.getElementById('count'),bar=document.getElementById('bar'),lstat=document.getElementById('lstat');
+let introStart=null;
+const loadDur=reduced?300:1700;
+const t0=performance.now();
+function loaderTick(now){
+  const k=clamp((now-t0)/loadDur,0,1),e=easeInOut(k);
+  countEl.textContent=String(Math.round(e*100)).padStart(3,'0');
+  bar.style.transform=`scaleX(${e})`;lstat.textContent='elev. '+Math.round(e*2840)+' m';
+  if(k<1) requestAnimationFrame(loaderTick);
+  else setTimeout(()=>{
+    document.getElementById('loader').classList.add('done');
+    document.body.classList.remove('loading');
+    introStart=performance.now();
+    setTimeout(()=>document.querySelectorAll('#hero .split,#hero .fade').forEach(el=>el.classList.add('in')),reduced?0:450);
+    document.querySelectorAll('.split,.fade').forEach(el=>{if(!el.closest('#hero'))io.observe(el);});
+  },200);
+}
+requestAnimationFrame(loaderTick);
+
+/* ---------- main loop ---------- */
+let smooth=0,lastSmooth=0,vel=0,time=0,last=performance.now(),hover=0,pstr=0;
+const ray=new (THREE.Raycaster)();const plane=new THREE.Plane(new THREE.Vector3(0,1,0),-1);const hit=new THREE.Vector3();const ndc=new THREE.Vector2();
+function frame(now){
+  const dt=Math.min((now-last)/1000,.05);last=now;time+=dt*(reduced?.4:1);
+  const max=document.documentElement.scrollHeight-innerHeight;
+  const target=max>0?scrollY/max:0;
+  smooth=lerp(smooth,target,reduced?1:1-Math.pow(.0025,dt));
+  vel=lerp(vel,(smooth-lastSmooth)/Math.max(dt,1e-3),.1);lastSmooth=smooth;
+  mouse.sx=lerp(mouse.sx,mouse.nx,1-Math.pow(.02,dt));mouse.sy=lerp(mouse.sy,mouse.ny,1-Math.pow(.02,dt));
+
+  // cursor
+  rx=lerp(rx,mouse.x,1-Math.pow(.0005,dt));ry=lerp(ry,mouse.y,1-Math.pow(.0005,dt));
+  cur.style.transform=`translate(${mouse.x}px,${mouse.y}px)`;
+  ring.style.transform=`translate(${rx}px,${ry}px)`;
+
+  // progress dots
+  const mid=innerHeight*.5;let act=0;sections.forEach((s,i)=>{if(s.getBoundingClientRect().top<mid)act=i;});
+  dots.forEach((d,i)=>d.classList.toggle('on',i===act));
+
+  // marquee
+  mq-=(reduced?.2:1)*(40+Math.abs(vel)*1600)*dt;
+  const tw=marqueeTracks[0].offsetWidth||1;if(mq<-tw)mq+=tw;
+  const skew=reduced?0:clamp(vel*-30,-12,12);
+  marqueeTracks.forEach(t=>t.style.transform=`translateX(${mq}px) skewX(${skew}deg)`);
+
+  if(api){
+    const {renderer,scene,camera,U,orbU,orbGroup,rings,markers,post,postScene,postCam,rt,sample,sampleS,tmpA,tmpB}=api;
+    const intro=introStart?clamp((now-introStart)/(reduced?400:2400),0,1):0;
+    U.uIntro.value=easeOut(intro);
+    U.uTime.value=time;
+    U.uTravel.value=smooth*70+time*(reduced?.2:.8);
+    U.uFold.value=sampleS(smooth,'fold');
+    hover=lerp(hover,hoverTarget,1-Math.pow(.01,dt));U.uHover.value=hover;
+    orbU.uMorph.value=sampleS(smooth,'morph')+hover*.6;
+
+    sample(smooth,'p',tmpA);sample(smooth,'t',tmpB);
+    const par=reduced?.3:1;
+    tmpA.x+=mouse.sx*1.6*par;tmpA.y+=mouse.sy*.9*par;
+    // intro dolly
+    tmpA.z+=(1-U.uIntro.value)*8;tmpA.y+=(1-U.uIntro.value)*3;
+    if(camera.aspect<1){tmpA.z+=4;}
+    camera.position.copy(tmpA);camera.lookAt(tmpB);
+    camera.rotation.z+=reduced?0:clamp(vel*-.4,-.05,.05)+mouse.sx*-.01;
+
+    sample(smooth,'o',orbGroup.position);
+    if(camera.aspect<1){orbGroup.position.x*=.3;}
+    orbGroup.position.y+=Math.sin(time*.8)*.25;
+    const s=sampleS(smooth,'s')*(1+hover*.12);orbGroup.scale.setScalar(s);
+    orbGroup.rotation.y=time*.15+smooth*4;orbGroup.rotation.x=Math.sin(time*.2)*.2;
+    rings.forEach((r,i)=>{r.rotation.z+=dt*(.15+i*.08)*(i%2?-1:1);});
+    markers.children.forEach((m,i)=>{const k=clamp((smooth-.42)*5-i*.08,0,1)*clamp((.9-smooth)*6,0,1);m.scale.y=Math.max(.001,easeOut(k));m.position.y=m.userData.h*m.scale.y/2+1;});
+
+    // pointer -> terrain
+    if(mouse.moved){
+      ndc.set(mouse.nx,mouse.ny);ray.setFromCamera(ndc,camera);
+      if(ray.ray.intersectPlane(plane,hit)){U.uPointer.value.lerp(hit,1-Math.pow(.001,dt));}
+    }
+    pstr=lerp(pstr,mouse.moved?(reduced?.3:1):0,1-Math.pow(.05,dt));U.uPointerStr.value=pstr;
+
+    post.material.uniforms.uVel.value=clamp(vel,-1.5,1.5)*.25;
+    renderer.setRenderTarget(rt);renderer.render(scene,camera);
+    renderer.setRenderTarget(null);renderer.render(postScene,postCam);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
