@@ -61,7 +61,7 @@ button:disabled{cursor:default}
 
 .row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 .chip{height:48px;border-radius:6px;background:var(--mud);display:grid;place-items:center;overflow:hidden}
-.chip svg{width:100%;height:32px;display:block}
+.chip svg{width:100%;height:auto;aspect-ratio:3/2;display:block}
 .chip[aria-pressed=true]{box-shadow:0 0 0 2px var(--nila),0 0 0 5px var(--lime)}
 .duo{height:44px;display:grid;place-items:center}
 .duo i{width:34px;height:34px;border-radius:50%;box-shadow:0 0 0 2px #ffffff52;background:linear-gradient(120deg,var(--a) 50%,var(--b) 50%)}
@@ -603,7 +603,7 @@ const FEMALE = {'طاسة': 1, 'برمة': 1, 'جرّة': 1, 'شربة': 1, 'م�
 /* clay after firing, by the hottest it got */
 const FIRED = [
   {t: 600, c: '#cdaa90', name: 'رمليًّا'}, {t: 740, c: '#d19a74', name: 'ورديًّا'}, {t: 880, c: '#bf5f38', name: 'طوبيًّا'},
-  {t: 980, c: '#96392a', name: 'أحمر داكنًا'}, {t: 1070, c: '#672c26', name: 'بنّيًّا'}, {t: 1150, c: '#3f2422', name: 'بنّيًّا محروقًا'}];
+  {t: 980, c: '#96392a', name: 'أحمر'}, {t: 1070, c: '#672c26', name: 'بنّيًّا'}, {t: 1150, c: '#3f2422', name: 'بنّيًّا محروقًا'}];
 function firedColour(t) {
   let i = 0; while (i < FIRED.length - 2 && t > FIRED[i + 1].t) i++;
   const a = FIRED[i], b = FIRED[i + 1], k = clamp((t - a.t) / (b.t - a.t), 0, 1);
@@ -903,8 +903,7 @@ function finger(u0, u1, m0, m1, half, depth, f0, f1) {
 function layBand(b, from, to) {
   into(G.coat); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const [c0, c1] = DUOS[b.duo].c.map(k => linear(INK[k]).map(Math.sqrt));
-  const e = .002;
-  stamp(G.paint, {uBox: [b.u - to - e, b.u - from + e, b.mid, b.half], uSlant: [0, 0], uCell: [b.n, b.w, b.seed], 'uRise[0]': b.rise, uC0: c0, uC1: c1, uKind: b.kind}, b.u - to - e);
+  stamp(G.paint, {uBox: [b.u - to, b.u - from, b.mid, b.half], uSlant: [0, 0], uCell: [b.n, b.w, b.seed], 'uRise[0]': b.rise, uC0: c0, uC1: c1, uKind: b.kind}, b.u - to);
 }
 const bands = [];
 /* The clay under a band may have been pulled since: size it again so the motif never smears */
@@ -1145,7 +1144,7 @@ const LABEL = {
   fire: 'القطعة في النار', cool: 'القطعة تبرد', done: 'القطعة جاهزة. يمين ويسار لتدويرها، ومفتاح الإدخال لسماع رنّتها'};
 function go(step) {
   if (step === state.step) return;
-  finishBands(); drag = null; ghost.want = 0; state.step = app.dataset.step = step;
+  finishBands(); if (drag?.rest != null) endPull(); drag = null; ghost.want = 0; state.step = app.dataset.step = step;
   $('paintbox').hidden = step !== 'paint'; $('kiln').hidden = step !== 'fire'; $('after').hidden = step !== 'done'; $('steps').hidden = step === 'done' || step === 'cool';
   document.querySelectorAll('[data-go]').forEach(b => b.dataset.go === step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'));
   if (step === 'fire') { fire.goal = +($('heat').value = 25); }
@@ -1206,6 +1205,7 @@ function layNew(p) {
   tools(); guide();
 }
 grab.addEventListener('pointerdown', e => {
+  if (drag?.rest != null) endPull();
   if (e.button || drag) return; e.preventDefault(); grab.classList.remove('keys'); grab.classList.add('used'); grab.focus({preventScroll: true}); wake();
   const w = toWorld(e), hit = touchPoint(w.d), s = state.step; ghost.key = 0; app.classList.remove('new');
   if (s === 'shape') {
@@ -1228,9 +1228,11 @@ grab.addEventListener('pointermove', e => {
   if (s === 'shape') { const w = toWorld(e); drag.tx = w.x; drag.ty = w.y + drag.off; }
   if (s === 'done') { const dx = (e.clientX - drag.x) / shot.ppu, dt = Math.max(8, e.timeStamp - drag.t); turn -= dx / widest; fling = clamp(-dx / widest / dt * 1000, -9, 9); drag.x = e.clientX; drag.t = e.timeStamp; }
 });
+const behind = d => Math.hypot(d.tx - d.x, d.ty - d.y);
+function endPull() { if (drag.moved < .012) past.pop(); trails.push(drag); drag = null; tools(); }
 function letGo(e) {
-  if (!drag || drag.id !== e.pointerId) return;
-  if (state.step === 'shape') { if (drag.moved < .012) past.pop(); trails.push(drag); tools(); }
+  if (!drag || drag.id !== e.pointerId || drag.rest != null) return;
+  if (state.step === 'shape') { if (behind(drag) > .04) { drag.rest = .45; tools(); } else endPull(); return; }          // a quick flick: let the clay catch up
   if (state.step === 'done' && e.type === 'pointerup' && drag.hit && Math.abs(e.clientX - drag.x0) < 6) { ring(); shake = .004; }
   drag = null;
 }
@@ -1321,8 +1323,8 @@ function step(dt) {
   if (s === 'done' && !drag) { turn += (fling + .42 * still) * dt; fling *= Math.exp(-dt * 1.7); }
 
   if (s === 'shape' && drag) {
-    const d = drag, q = 1 - Math.exp(-dt * 20), x0 = d.x, y0 = d.y; d.x += (d.tx - d.x) * q; d.y += (d.ty - d.y) * q;
-    let dx = clamp((d.x - x0) * d.side, -.09, .09), dy = clamp(d.y - y0, -.09, .09); const ax = Math.abs(dx), ay = Math.abs(dy);
+    const d = drag, q = 1 - Math.exp(-dt * 20), top = Math.min(.18, dt * 5.5);         // clay is heavy: it has a top speed, but none of the pull is lost
+    let dx = clamp((d.tx - d.x) * q, -top, top), dy = clamp((d.ty - d.y) * q, -top, top); d.x += dx; d.y += dy; dx *= d.side; const ax = Math.abs(dx), ay = Math.abs(dy);
     if (ay > ax * 2.2) dx *= .3; if (ax > ay * 2.2) dy *= .3;
     d.moved += ax + ay;
     const y = clamp(d.y, 0, clay.H);
@@ -1336,6 +1338,7 @@ function step(dt) {
     const sp = (ax + ay) / Math.max(dt, .004); touchClay(d, y, before, dt, 1, .009 + .007 * Math.min(1, sp * .5));
     level('rub', .05 + .16 * Math.min(1, sp * .45), 340 + 380 * Math.min(1, sp * .4)); level('wheel', .30);
     if (saidThin > 0) saidThin -= dt; else guide();
+    if (d.rest != null && ((d.rest -= dt) <= 0 || behind(d) < .015)) endPull();
   } else { level('rub', 0); level('wheel', 0); if (saidThin > 0 && (saidThin -= dt) <= 0) guide(); }
 
   for (const d of trails) touchClay(d, clamp(d.y, 0, clay.H), before, dt, 0, .011);
@@ -1418,7 +1421,7 @@ async function draft() {
 }
 
 /* --------------------------------------------------------------------- loop */
-let raf = 0, last = 0, slow = 0, frames = -40, seen = true, tried = 0, touchedAt = 0, odd = 0;
+let raf = 0, last = 0, slow = 0, frames = -40, seen = true, tried = 0, hold = 0, climb = 0, rest = 12000, touchedAt = 0, odd = 0;
 for (const t of ['pointerdown', 'pointermove', 'keydown', 'input']) addEventListener(t, () => touchedAt = performance.now(), {passive: true, capture: true});
 function fit() {
   const cap = COARSE ? 1.5e6 : 3.4e6, dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(cap / (W * H))) * quality;
@@ -1435,11 +1438,13 @@ function tick(now) {
   if (state.step !== 'cool' && !bands.some(b => b.done < 1) && now - touchedAt > 20000 && (odd ^= 1)) return;      // nobody is here: half the frames
   const real = (now - (last || now)) / 1000, dt = clamp(real, .001, .05); last = now;
   step(dt); hug(); draw();
-  // if the machine cannot keep up, draw fewer pixels; if that did not help, put them back
+  // draw fewer pixels when the machine is slow, undo it if that did not help, and try full sharpness again later
   if (real > 0 && real < .4 && now - touchedAt < 19000 && ++frames > 0 && (slow += real, frames >= 45)) {
-    const mean = slow / frames; frames = slow = 0;
-    if (tried && mean > tried * .92) { quality = Math.min(1, quality / .8); tried = -1; fit(); }
-    else if (tried >= 0) { tried = 0; if (mean > .023 && quality > .5) { tried = mean; quality *= .8; fit(); } }
+    const mean = slow / frames, was = quality; frames = slow = 0;
+    if (tried) { if (mean > tried * .92) { quality = Math.min(1, quality / .8); hold = now + 30000; } tried = 0; }
+    else if (mean > .023 && quality > .5 && now > hold) { tried = mean; quality *= .8; climb = now + rest; rest *= 2; }
+    else if (mean < .019 && quality < 1 && now > climb) quality = Math.min(1, quality / .8);
+    if (quality !== was) fit();
   }
 }
 function run() { const go = seen && !document.hidden; if (go && !raf) { last = 0; raf = requestAnimationFrame(tick); } else if (!go && raf) { cancelAnimationFrame(raf); raf = 0; drag = null; for (const v of ['rub', 'wheel', 'brush', 'fire']) level(v, 0); } }
