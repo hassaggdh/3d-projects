@@ -1335,7 +1335,7 @@ function step(dt) {
       if (w < THIN && w < wallOf(was.r, was.H)) { restore(was); limit('الجدار صار رقيقًا ولا يحتمل أكثر'); }
       state.touched = true; dirty = true;
     }
-    const sp = (ax + ay) / Math.max(dt, .004); touchClay(d, y, before, dt, 1, .009 + .007 * Math.min(1, sp * .5));
+    const sp = (ax + ay) / Math.max(dt, .004); touchClay(d, y, before, dt, 1, .009 + .007 * Math.min(1, sp * .5), clamp(1.2 - sp * .42, .06, 1));
     level('rub', .05 + .16 * Math.min(1, sp * .45), 340 + 380 * Math.min(1, sp * .4)); level('wheel', .30);
     if (saidThin > 0) saidThin -= dt; else guide();
     if (d.rest != null && ((d.rest -= dt) <= 0 || behind(d) < .015)) endPull();
@@ -1374,9 +1374,10 @@ function step(dt) {
 }
 /* press a groove where the finger is; the force ramps so a stroke has no hard ends */
 let trails = [];
-function touchClay(d, y, before, dt, to, depth) {
+function touchClay(d, y, before, dt, to, depth, ease = d.ease) {
   const m = at(clay.m, y / clay.H), f = clamp(d.f + (to ? dt * 5 : -dt * 4), 0, 1);
-  finger((d.a - turn) / TAU, (d.a - before) / TAU, m, d.m, clamp(.12 / clay.H, .035, .2), depth, f, d.f); d.m = m; d.f = f;
+  d.ease = lerp(d.ease ?? 0, ease, .25); const g = f * d.ease;                        // a slow hand leaves rings, a fast one only brushes past
+  finger((d.a - turn) / TAU, (d.a - before) / TAU, m, d.m, clamp(.12 / clay.H, .035, .2), depth, g, d.g || 0); d.m = m; d.f = f; d.g = g;
 }
 function keepPiece() {
   const n = 28; wall.pieces.push({H: +clay.H.toFixed(3), r: Array.from({length: n}, (_, i) => +at(clay.r, i / (n - 1)).toFixed(3)), b: bands.map(b => { let i = 0; while (i < N - 1 && clay.m[i] < b.m) i++; return +(i / (N - 1)).toFixed(3); })});
