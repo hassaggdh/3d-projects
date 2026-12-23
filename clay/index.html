@@ -1409,7 +1409,7 @@ function unpack(s) {
   if (!s || !(s.H > 0) || s.r?.length !== N || s.m?.length !== N || !DAY[s.step]) return;
   restore({H: s.H, r: s.r, m: s.m}); state.touched = true; app.classList.remove('new'); build();
   for (const b of s.bands || []) if (MOTIFS[b.kind] && DUOS[b.duo]) { bands.push({...b, done: 1}); fitBand(bands[bands.length - 1]); }
-  if (typeof s.word === 'string') wall.word = s.word.slice(0, 9);
+  if (typeof s.word === 'string') wall.word = $('name').textContent = s.word.slice(0, 9);
   if (s.step === 'done') { fire.peak = clamp(s.peak, 600, 1150); state.fired = 1; state.wet = 0; }
   if (s.step === 'fire') s.step = 'paint';
   sky.from = sky.to = s.step; sky.t = 1; go(s.step);
